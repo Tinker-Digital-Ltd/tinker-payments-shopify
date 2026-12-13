@@ -49,6 +49,7 @@ describe('payment session', () => {
 
   it('initiates once for concurrent duplicate sessions', async () => {
     const { deps, transactions } = setup();
+    transactions.initiate.mockResolvedValue({ initiationData: { paymentReference: 'TP-1', authorizationUrl: 'https://pay.test/auth' } });
     await Promise.all([handlePaymentSession(deps, SHOP, body), handlePaymentSession(deps, SHOP, body)]);
     expect(transactions.initiate).toHaveBeenCalledTimes(1);
   });
