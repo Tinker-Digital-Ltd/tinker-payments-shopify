@@ -22,7 +22,11 @@ export interface PaymentSessionBody {
 export const returnUrl = (appUrl: string, shop: string, sessionId: string) =>
   `${appUrl}/return/${shop}/${encodeURIComponent(sessionId)}`;
 
-export async function handlePaymentSession(deps: Deps, shop: string, body: PaymentSessionBody): Promise<Result> {
+export function handlePaymentSession(deps: Deps, shop: string, body: PaymentSessionBody): Promise<Result> {
+  return serialize(`payment:${shop}:${body.id}`, () => startPaymentSession(deps, shop, body));
+}
+
+async function startPaymentSession(deps: Deps, shop: string, body: PaymentSessionBody): Promise<Result> {
   const config = deps.store.getShop(shop);
   if (!config?.accessToken || !config.secretKey) return json(422, { error: 'Shop is not configured' });
 

@@ -47,6 +47,12 @@ describe('payment session', () => {
     expect(transactions.initiate).not.toHaveBeenCalled();
   });
 
+  it('initiates once for concurrent duplicate sessions', async () => {
+    const { deps, transactions } = setup();
+    await Promise.all([handlePaymentSession(deps, SHOP, body), handlePaymentSession(deps, SHOP, body)]);
+    expect(transactions.initiate).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects unconfigured shops', async () => {
     const { deps } = setup();
     expect((await handlePaymentSession(deps, 'other.myshopify.com', body)).status).toBe(422);
