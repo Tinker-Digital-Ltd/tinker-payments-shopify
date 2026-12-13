@@ -1,14 +1,21 @@
 import type { PaymentRecord, Deps } from './types';
 import { json, type Result } from './result';
+import { serialize } from './lock';
 
-const FAILED = new Set(['failed', 'cancelled', 'expired', 'blocked', 'reversed']);
+const REJECTION_CODES: Record<string, string> = {
+  failed: 'PROCESSING_ERROR',
+  cancelled: 'CANCELLED_PAYMENT',
+  expired: 'PROCESSING_ERROR',
+  blocked: 'FRAUD_SUSPECTED',
+  reversed: 'PROCESSING_ERROR',
+};
 
 export interface PaymentSessionBody {
   id: string;
   gid: string;
   amount: string;
   currency: string;
-  payment_method: { type: string; data: { cancel_url: string } };
+  payment_method: { type: string; data?: { cancel_url?: string } };
   customer?: { email?: string; phone_number?: string; billing_address?: { given_name?: string; family_name?: string } };
 }
 
@@ -50,7 +57,7 @@ export async function handlePaymentSession(deps: Deps, shop: string, body: Payme
     gateway: config.gateway,
     amount: Number(body.amount),
     currency: body.currency,
-    cancelUrl: body.payment_method.data.cancel_url,
+    cancelUrl: body.payment_method?.data?.cancel_url ?? `https://${shop}`,
     authorizationUrl: String(data?.authorizationUrl || backToApp),
     paymentReference: data?.paymentReference ? String(data.paymentReference) : undefined,
     state: 'pending',
@@ -59,22 +66,23 @@ export async function handlePaymentSession(deps: Deps, shop: string, body: Payme
   return json(200, { redirect_url: record.authorizationUrl });
 }
 
-export async function applyPaymentStatus(deps: Deps, record: PaymentRecord, status: string): Promise<void> {
-  if (record.state !== 'pending') return;
-  if (status === 'success') {
-    record.redirectUrl = await deps.shopify.resolvePayment(record.shop, record.gid);
-    record.state = 'resolved';
-  } else if (FAILED.has(status)) {
-    record.redirectUrl = await deps.shopify.rejectPayment(record.shop, record.gid, {
-      code: 'PROCESSING_ERROR',
-      merchantMessage: `Tinker payment ${status}`,
-    });
-    record.state = 'rejected';
-  } else {
-    return;
-  }
-  deps.store.putPayment(record);
-}
+export const applyPaymentStatus = (deps: Deps, record: PaymentRecord, status: string): Promise<void> =>
+  serialize(`payment:${record.shop}:${record.sessionId}`, async () => {
+    if (record.state !== 'pending') return;
+    if (status === 'success') {
+      record.redirectUrl = await deps.shopify.resolvePayment(record.shop, record.gid);
+      record.state = 'resolved';
+    } else if (status in REJECTION_CODES) {
+      record.redirectUrl = await deps.shopify.rejectPayment(record.shop, record.gid, {
+        code: REJECTION_CODES[status],
+        merchantMessage: `Tinker payment ${status}`,
+      });
+      record.state = 'rejected';
+    } else {
+      return;
+    }
+    deps.store.putPayment(record);
+  });
 
 export async function handleReturn(deps: Deps, shop: string, sessionId: string): Promise<Result> {
   const record = deps.store.getPayment(shop, sessionId);

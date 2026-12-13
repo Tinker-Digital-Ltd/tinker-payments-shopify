@@ -22,7 +22,7 @@ Only `payment` webhook sources are handled; others are acknowledged and ignored.
    APP_URL=https://your-app.example SHOPIFY_API_KEY=... SHOPIFY_API_SECRET=... ADMIN_TOKEN=<random> npm start
    ```
 
-   Optional: `PORT` (default 3100), `STORE_PATH` (default `data/store.json`), `SHOPIFY_API_VERSION` (default `2026-01`).
+   Required in production: `TLS_CERT`, `TLS_KEY`, `TLS_CLIENT_CA` (file paths). Optional: `PORT` (default 3100), `STORE_PATH` (default `data/store.json`), `SHOPIFY_API_VERSION` (default `2026-01`).
 4. Install on a shop: open `https://your-app.example/auth?shop=<shop>.myshopify.com`.
 5. Save the shop's Tinker settings:
 
@@ -38,7 +38,7 @@ Only `payment` webhook sources are handled; others are acknowledged and ignored.
 
 ## Security
 
-Shopify sends payment and refund session requests over mutual TLS. Terminate TLS in front of this server with Shopify's client certificate required. Without it, anyone who knows a shop domain and a payment ID could send refund session requests.
+Shopify authenticates payment and refund session requests with mutual TLS only (no signature header). Set `TLS_CERT` and `TLS_KEY` (a publicly trusted server certificate) and `TLS_CLIENT_CA` (Shopify's Payments Platform CA PEM from https://shopify.dev/docs/apps/build/payments/considerations). The app then serves HTTPS, requests a client certificate and answers `/sessions/*` with 401 unless it was signed by that CA. With `NODE_ENV=production` the app refuses to start without these. Without them (development only) session requests are accepted unauthenticated.
 
 ## Development
 
@@ -46,4 +46,4 @@ Shopify sends payment and refund session requests over mutual TLS. Terminate TLS
 npm run build && npm run lint && npm test
 ```
 
-Per-shop state (credentials, sessions, processed events) is a JSON file; swap `JsonStore` for a database-backed `Store` for multi-instance deployments. Shopify does not sign session requests, so only installed, configured shops are served.
+Per-shop state (credentials, sessions, processed events) is a JSON file; swap `JsonStore` for a database-backed `Store` for multi-instance deployments.

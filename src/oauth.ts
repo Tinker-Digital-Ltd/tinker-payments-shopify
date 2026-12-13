@@ -23,17 +23,17 @@ export function verifyHmac(params: URLSearchParams, secret: string): boolean {
 }
 
 export function createOAuth(opts: OAuthOptions) {
-  const states = new Set<string>();
+  const states = new Map<string, string>();
   const fetchImpl = opts.fetchImpl ?? fetch;
 
   return {
     begin(shop: string | null): string | undefined {
       if (!shop || !isShopDomain(shop)) return undefined;
       const state = randomBytes(16).toString('hex');
-      states.add(state);
+      states.set(state, shop);
       const q = new URLSearchParams({
         client_id: opts.apiKey,
-        scope: '',
+        scope: 'write_payment_sessions',
         redirect_uri: `${opts.appUrl}/auth/callback`,
         state,
       });
@@ -43,7 +43,7 @@ export function createOAuth(opts: OAuthOptions) {
     async callback(params: URLSearchParams): Promise<boolean> {
       const shop = params.get('shop') ?? '';
       const state = params.get('state') ?? '';
-      if (!isShopDomain(shop) || !states.delete(state) || !verifyHmac(params, opts.apiSecret)) return false;
+      if (!isShopDomain(shop) || states.get(state) !== shop || !states.delete(state) || !verifyHmac(params, opts.apiSecret)) return false;
       const res = await fetchImpl(`https://${shop}/admin/oauth/access_token`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

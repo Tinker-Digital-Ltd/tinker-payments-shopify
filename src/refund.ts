@@ -1,6 +1,7 @@
 import { errors } from 'tinker-payments-node-sdk';
 import type { Deps, RefundRecord } from './types';
 import { json, type Result } from './result';
+import { serialize } from './lock';
 
 export interface RefundSessionBody {
   id: string;
@@ -13,7 +14,10 @@ export interface RefundSessionBody {
 const isUncertain = (e: unknown) =>
   e instanceof errors.NetworkError || (e instanceof errors.ApiError && e.outcome !== 'not_applied');
 
-export async function handleRefundSession(deps: Deps, shop: string, body: RefundSessionBody): Promise<Result> {
+export const handleRefundSession = (deps: Deps, shop: string, body: RefundSessionBody): Promise<Result> =>
+  serialize(`refund:${shop}:${body.id}`, () => processRefundSession(deps, shop, body));
+
+async function processRefundSession(deps: Deps, shop: string, body: RefundSessionBody): Promise<Result> {
   const config = deps.store.getShop(shop);
   if (!config?.accessToken || !config.secretKey) return json(422, { error: 'Shop is not configured' });
   if (deps.store.getRefund(shop, body.id)) return json(200);
@@ -22,9 +26,22 @@ export async function handleRefundSession(deps: Deps, shop: string, body: Refund
     deps.shopify.rejectRefund(shop, body.gid, { code: 'PROCESSING_ERROR', merchantMessage });
 
   const payment = deps.store.getPayment(shop, body.payment_id);
-  if (!payment?.tinkerPaymentId) {
+  if (!payment) {
     await reject('Original Tinker payment not found');
     return json(200);
+  }
+  if (!payment.tinkerPaymentId) {
+    const tx = await deps.tinker(config).transactions().query({
+      reference: payment.paymentReference ?? payment.merchantReference,
+      gateway: payment.gateway,
+    });
+    const id = tx.queryData?.id;
+    if (!id) {
+      await reject('Original Tinker payment not found');
+      return json(200);
+    }
+    payment.tinkerPaymentId = String(id);
+    deps.store.putPayment(payment);
   }
 
   let result;
@@ -45,7 +62,8 @@ export async function handleRefundSession(deps: Deps, shop: string, body: Refund
   return json(200);
 }
 
-export async function settleRefund(deps: Deps, record: RefundRecord, status: string): Promise<void> {
+export const settleRefund = (deps: Deps, record: RefundRecord, status: string): Promise<void> =>
+  serialize(`settle:${record.shop}:${record.id}`, async () => {
   if (record.state === 'pending' && status === 'refunded') {
     await deps.shopify.resolveRefund(record.shop, record.gid);
     record.state = 'resolved';
@@ -54,4 +72,4 @@ export async function settleRefund(deps: Deps, record: RefundRecord, status: str
     record.state = 'rejected';
   }
   deps.store.putRefund(record);
-}
+});

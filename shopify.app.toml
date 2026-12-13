@@ -4,7 +4,7 @@ application_url = "https://REPLACE_WITH_APP_URL"
 embedded = false
 
 [access_scopes]
-scopes = ""
+scopes = "write_payment_sessions"
 
 [auth]
 redirect_urls = ["https://REPLACE_WITH_APP_URL/auth/callback"]

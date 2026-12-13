@@ -68,4 +68,20 @@ describe('webhook', () => {
     await handleWebhook(t.deps, SHOP, raw);
     expect(t.shopify.resolveRefund).toHaveBeenCalledWith(SHOP, 'gid://r1');
   });
+
+  it('applies concurrent duplicate deliveries once', async () => {
+    t.webhooks.handle.mockReturnValue(paymentEvent('success'));
+    await Promise.all([handleWebhook(t.deps, SHOP, raw), handleWebhook(t.deps, SHOP, raw)]);
+    expect(t.shopify.resolvePayment).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['cancelled', 'CANCELLED_PAYMENT'],
+    ['blocked', 'FRAUD_SUSPECTED'],
+    ['failed', 'PROCESSING_ERROR'],
+  ])('rejects a %s payment with %s', async (status, code) => {
+    t.webhooks.handle.mockReturnValue(paymentEvent(status));
+    await handleWebhook(t.deps, SHOP, raw);
+    expect(t.shopify.rejectPayment).toHaveBeenCalledWith(SHOP, expect.any(String), expect.objectContaining({ code }));
+  });
 });

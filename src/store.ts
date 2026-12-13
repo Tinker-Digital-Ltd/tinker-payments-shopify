@@ -68,6 +68,7 @@ export class JsonStore implements Store {
   }
 
   markEvent(eventId: string) {
+    if (this.hasEvent(eventId)) return;
     this.data.events.push(eventId);
     this.save();
   }

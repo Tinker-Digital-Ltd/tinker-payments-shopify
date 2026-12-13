@@ -49,3 +49,34 @@ describe('refund session', () => {
     expect(t.transactions.refund).toHaveBeenCalledOnce();
   });
 });
+
+describe('refund fallback', () => {
+  it('queries the payment id by reference when no webhook arrived', async () => {
+    const t = setup();
+    t.store.putPayment({ ...pendingPayment, state: 'resolved' });
+    t.transactions.query.mockResolvedValue({ queryData: { id: 'pay_9' } });
+    t.transactions.refund.mockResolvedValue({ refund: { id: 'ref_1', status: 'refunded' } });
+    await handleRefundSession(t.deps, SHOP, body);
+    expect(t.transactions.query).toHaveBeenCalledWith({ reference: 'TP-1', gateway: 'paystack' });
+    expect(t.store.getPayment(SHOP, 's1')?.tinkerPaymentId).toBe('pay_9');
+    expect(t.transactions.refund).toHaveBeenCalledWith('pay_9', expect.anything(), 'shopify-refund-r1');
+  });
+
+  it('rejects when the query yields no payment id', async () => {
+    const t = setup();
+    t.store.putPayment({ ...pendingPayment, state: 'resolved' });
+    t.transactions.query.mockResolvedValue({ queryData: null });
+    await handleRefundSession(t.deps, SHOP, body);
+    expect(t.shopify.rejectRefund).toHaveBeenCalled();
+    expect(t.transactions.refund).not.toHaveBeenCalled();
+  });
+
+  it('refunds once for concurrent duplicate sessions', async () => {
+    const t = setup();
+    t.store.putPayment({ ...pendingPayment, state: 'resolved', tinkerPaymentId: 'pay_1' });
+    t.transactions.refund.mockResolvedValue({ refund: { id: 'ref_1', status: 'refunded' } });
+    await Promise.all([handleRefundSession(t.deps, SHOP, body), handleRefundSession(t.deps, SHOP, body)]);
+    expect(t.transactions.refund).toHaveBeenCalledOnce();
+    expect(t.shopify.resolveRefund).toHaveBeenCalledOnce();
+  });
+});

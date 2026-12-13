@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { JsonStore } from './store';
 import { createShopifyApi } from './shopify';
 import { createOAuth } from './oauth';
@@ -13,7 +14,17 @@ const required = (name: string) => {
 const appUrl = required('APP_URL').replace(/\/+$/, '');
 const store = new JsonStore(process.env.STORE_PATH ?? 'data/store.json');
 
+const [certPath, keyPath, caPath] = [process.env.TLS_CERT, process.env.TLS_KEY, process.env.TLS_CLIENT_CA];
+const tls =
+  certPath && keyPath && caPath
+    ? { cert: readFileSync(certPath, 'utf8'), key: readFileSync(keyPath, 'utf8'), clientCa: readFileSync(caPath, 'utf8') }
+    : undefined;
+if (!tls && process.env.NODE_ENV === 'production') {
+  throw new Error('TLS_CERT, TLS_KEY and TLS_CLIENT_CA (Shopify CA) are required in production');
+}
+
 createApp({
+  tls,
   store,
   appUrl,
   tinker: createTinker,
