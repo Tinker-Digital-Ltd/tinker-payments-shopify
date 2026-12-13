@@ -1,0 +1,13 @@
+name = "Tinker Payments"
+client_id = "REPLACE_WITH_CLIENT_ID"
+application_url = "https://REPLACE_WITH_APP_URL"
+embedded = false
+
+[access_scopes]
+scopes = ""
+
+[auth]
+redirect_urls = ["https://REPLACE_WITH_APP_URL/auth/callback"]
+
+[webhooks]
+api_version = "2026-01"

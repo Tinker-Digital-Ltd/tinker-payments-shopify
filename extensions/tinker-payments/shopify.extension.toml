@@ -1,0 +1,20 @@
+api_version = "2026-01"
+
+[[extensions]]
+name = "Tinker Payments"
+handle = "tinker-payments"
+type = "payments_extension"
+
+merchant_label = "Tinker Payments"
+buyer_label = "Tinker Payments"
+payment_session_url = "https://REPLACE_WITH_APP_URL/sessions/payment"
+refund_session_url = "https://REPLACE_WITH_APP_URL/sessions/refund"
+supported_countries = ["KE", "NG", "GH", "ZA", "US", "GB"]
+supported_payment_methods = ["mpesa", "paystack", "stripe"]
+supports_3ds = false
+supports_installments = false
+supports_deferred_payments = false
+test_mode_available = true
+
+[[extensions.targeting]]
+target = "payments.offsite.render"
