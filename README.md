@@ -36,6 +36,10 @@ Only `payment` webhook sources are handled; others are acknowledged and ignored.
 6. In the Tinker dashboard add the webhook URL `https://your-app.example/webhooks/tinker/<shop>.myshopify.com` and use its signing secret as `webhookSecret`.
 7. In Shopify admin, activate the payment method and enable test mode while testing.
 
+## Security
+
+Shopify sends payment and refund session requests over mutual TLS. Terminate TLS in front of this server with Shopify's client certificate required. Without it, anyone who knows a shop domain and a payment ID could send refund session requests.
+
 ## Development
 
 ```
